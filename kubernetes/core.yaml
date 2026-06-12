@@ -1,0 +1,331 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netprobe-env
+  namespace: netprobe
+data:
+  REGISTRY_URL: http://service-registry:8080
+  COLLECTOR_URL: http://metrics-collector:8080
+  POLL_INTERVAL: 5s
+  REQUEST_TIMEOUT: 2s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: service-registry
+  namespace: netprobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: service-registry
+  template:
+    metadata:
+      labels:
+        app: service-registry
+    spec:
+      containers:
+        - name: service-registry
+          image: ghcr.io/netprobe/service-registry:latest
+          ports:
+            - containerPort: 8080
+            - containerPort: 9090
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: GRPC_ADDR
+              value: :9090
+            - name: POSTGRES_DSN
+              value: postgres://netprobe:netprobe123@postgres.netprobe.svc.cluster.local:5432/netprobe?sslmode=disable
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: service-registry
+  namespace: netprobe
+spec:
+  selector:
+    app: service-registry
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: grpc
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: health-check
+  namespace: netprobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: health-check
+  template:
+    metadata:
+      labels:
+        app: health-check
+    spec:
+      containers:
+        - name: health-check
+          image: ghcr.io/netprobe/health-check:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+            - name: POLL_INTERVAL
+              value: 5s
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: health-check
+  namespace: netprobe
+spec:
+  selector:
+    app: health-check
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metrics-collector
+  namespace: netprobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: metrics-collector
+  template:
+    metadata:
+      labels:
+        app: metrics-collector
+    spec:
+      containers:
+        - name: metrics-collector
+          image: ghcr.io/netprobe/metrics-collector:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+            - name: POLL_INTERVAL
+              value: 5s
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metrics-collector
+  namespace: netprobe
+spec:
+  selector:
+    app: metrics-collector
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-manager
+  namespace: netprobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: alert-manager
+  template:
+    metadata:
+      labels:
+        app: alert-manager
+    spec:
+      containers:
+        - name: alert-manager
+          image: ghcr.io/netprobe/alert-manager:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+            - name: REDIS_ADDR
+              value: redis.netprobe.svc.cluster.local:6379
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-manager
+  namespace: netprobe
+spec:
+  selector:
+    app: alert-manager
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: netprobe
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/netprobe/api:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+            - name: COLLECTOR_URL
+              value: http://metrics-collector:8080
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: netprobe
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+  namespace: netprobe
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: dashboard
+  template:
+    metadata:
+      labels:
+        app: dashboard
+    spec:
+      containers:
+        - name: dashboard
+          image: ghcr.io/netprobe/dashboard:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: HTTP_ADDR
+              value: :8080
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+  namespace: netprobe
+spec:
+  selector:
+    app: dashboard
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulator
+  namespace: netprobe
+spec:
+  replicas: 20
+  selector:
+    matchLabels:
+      app: simulator
+  template:
+    metadata:
+      labels:
+        app: simulator
+    spec:
+      containers:
+        - name: simulator
+          image: ghcr.io/netprobe/simulator:latest
+          ports:
+            - containerPort: 8088
+          env:
+            - name: HTTP_ADDR
+              value: :8088
+            - name: REGISTRY_URL
+              value: http://service-registry:8080
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SERVICE_NAME
+              value: simulated-service
+            - name: SERVICE_PORT
+              value: "8088"
+            - name: SERVICE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          readinessProbe:
+            httpGet: {path: /ready, port: 8088}
+          livenessProbe:
+            httpGet: {path: /health, port: 8088}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simulator
+  namespace: netprobe
+spec:
+  selector:
+    app: simulator
+  ports:
+    - port: 8088
+      targetPort: 8088

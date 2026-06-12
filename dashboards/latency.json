@@ -1,0 +1,17 @@
+{
+  "uid": "netprobe-latency",
+  "title": "NetProbe Latency",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "p95 Latency",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8},
+      "targets": [{"expr": "netprobe_service_latency_ms{quantile=\"p95\"}", "refId": "A"}]
+    }
+  ]
+}
+

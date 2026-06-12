@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: NetProbe API
+  version: 1.0.0
+  description: Aggregated REST API for service discovery, metrics, latency, health, and alerts.
+servers:
+  - url: http://localhost:8081
+paths:
+  /services:
+    get:
+      summary: List registered services
+      responses:
+        "200":
+          description: Service inventory
+  /metrics:
+    get:
+      summary: Get latest metrics snapshot summary
+      responses:
+        "200":
+          description: Aggregated metrics
+  /health:
+    get:
+      summary: Get control-plane health
+      responses:
+        "200":
+          description: Platform health
+  /alerts:
+    get:
+      summary: List active alerts
+      responses:
+        "200":
+          description: Alert list
+  /latency:
+    get:
+      summary: Get latency percentiles
+      responses:
+        "200":
+          description: Latency summary
+  /register-service:
+    post:
+      summary: Register or update a service
+      requestBody:
+        required: true
+      responses:
+        "201":
+          description: Registered
+

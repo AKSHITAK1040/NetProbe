@@ -1,0 +1,23 @@
+{
+  "uid": "netprobe-resources",
+  "title": "NetProbe Resource Utilization",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "CPU Percent",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "avg(netprobe_cpu_percent)", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory MB",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [{"expr": "avg(netprobe_memory_mb)", "refId": "A"}]
+    }
+  ]
+}
+

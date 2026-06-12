@@ -1,0 +1,42 @@
+groups:
+  - name: netprobe.rules
+    rules:
+      - alert: NetProbeHighLatency
+        expr: netprobe_service_latency_ms{quantile="p95"} > 250
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: High service latency
+
+      - alert: NetProbeServiceDown
+        expr: netprobe_service_health == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Service is down
+
+      - alert: NetProbeErrorSpike
+        expr: avg(netprobe_error_rate_pct) > 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Error rate spike
+
+      - alert: NetProbeCpuPressure
+        expr: avg(netprobe_cpu_percent) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: CPU threshold breached
+
+      - alert: NetProbeMemoryPressure
+        expr: avg(netprobe_memory_mb) > 4096
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Memory threshold breached

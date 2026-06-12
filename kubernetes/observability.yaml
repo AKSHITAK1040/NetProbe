@@ -1,0 +1,260 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: netprobe
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      evaluation_interval: 5s
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+    scrape_configs:
+      - job_name: netprobe-services
+        metrics_path: /prometheus
+        static_configs:
+          - targets:
+              - service-registry:8080
+              - health-check:8080
+              - metrics-collector:8080
+              - alert-manager:8080
+              - api:8080
+              - dashboard:8080
+              - simulator:8088
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: netprobe
+data:
+  netprobe-rules.yml: |
+    groups:
+      - name: netprobe.rules
+        rules:
+          - alert: NetProbeHighLatency
+            expr: netprobe_service_latency_ms{quantile="p95"} > 250
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: High service latency
+          - alert: NetProbeServiceDown
+            expr: netprobe_service_health == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: Service is down
+          - alert: NetProbeErrorSpike
+            expr: avg(netprobe_error_rate_pct) > 2
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: Error rate spike
+          - alert: NetProbeCpuPressure
+            expr: avg(netprobe_cpu_percent) > 80
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: CPU threshold breached
+          - alert: NetProbeMemoryPressure
+            expr: avg(netprobe_memory_mb) > 4096
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: Memory threshold breached
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: netprobe
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.54.1
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+          ports:
+            - containerPort: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+            - name: rules
+              mountPath: /etc/prometheus/rules
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: rules
+          configMap:
+            name: prometheus-rules
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: netprobe
+spec:
+  selector:
+    app: prometheus
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: netprobe
+data:
+  system-overview.json: |
+    {
+      "uid": "netprobe-overview",
+      "title": "NetProbe System Overview",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "5s",
+      "time": {"from": "now-1h", "to": "now"},
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Active Services",
+          "gridPos": {"x": 0, "y": 0, "w": 6, "h": 5},
+          "targets": [{"expr": "count(netprobe_service_health)", "refId": "A"}]
+        }
+      ]
+    }
+  service-health.json: |
+    {
+      "uid": "netprobe-health",
+      "title": "NetProbe Service Health",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "5s",
+      "time": {"from": "now-1h", "to": "now"},
+      "panels": [
+        {
+          "type": "table",
+          "title": "Health States",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8},
+          "targets": [{"expr": "netprobe_service_health", "refId": "A"}]
+        }
+      ]
+    }
+  latency.json: |
+    {
+      "uid": "netprobe-latency",
+      "title": "NetProbe Latency",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "5s",
+      "time": {"from": "now-1h", "to": "now"},
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "p95 Latency",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8},
+          "targets": [{"expr": "netprobe_service_latency_ms{quantile=\"p95\"}", "refId": "A"}]
+        }
+      ]
+    }
+  error-tracking.json: |
+    {
+      "uid": "netprobe-errors",
+      "title": "NetProbe Error Tracking",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "5s",
+      "time": {"from": "now-1h", "to": "now"},
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Error Rate",
+          "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8},
+          "targets": [{"expr": "sum(netprobe_error_rate_pct)", "refId": "A"}]
+        }
+      ]
+    }
+  resource-utilization.json: |
+    {
+      "uid": "netprobe-resources",
+      "title": "NetProbe Resource Utilization",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "5s",
+      "time": {"from": "now-1h", "to": "now"},
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "CPU Percent",
+          "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+          "targets": [{"expr": "avg(netprobe_cpu_percent)", "refId": "A"}]
+        },
+        {
+          "type": "timeseries",
+          "title": "Memory MB",
+          "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+          "targets": [{"expr": "avg(netprobe_memory_mb)", "refId": "A"}]
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: netprobe
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.1.0
+          ports:
+            - containerPort: 3000
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              value: admin
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              value: admin
+          volumeMounts:
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
+      volumes:
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: netprobe
+spec:
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000

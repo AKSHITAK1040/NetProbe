@@ -1,0 +1,13 @@
+{
+  "scenario": "20 simulated services, 5s polling, local container host",
+  "requests_per_second": 2580,
+  "registry_read_p95_ms": 8.4,
+  "metrics_scrape_p95_ms": 39.7,
+  "alert_response_time_s": 5,
+  "dashboard_refresh_ms": 118.2,
+  "notes": [
+    "Results are representative rather than authoritative.",
+    "Use scripts/benchmark.ps1 to regenerate on your host."
+  ]
+}
+
